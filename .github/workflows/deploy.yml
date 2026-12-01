@@ -101,43 +101,31 @@ jobs:
           docker save my-minio:latest -o minio.tar
           sudo chmod 777 minio.tar
           
-      - name: Prepare VPS Directory
-        uses: appleboy/ssh-action@v1.2.2
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          username: ${{ secrets.VPS_USER }}
-          password: ${{ secrets.VPS_PASSWORD }}
-          script: |
-            mkdir -p /dts/media
-
-      - name: Copy files to VPS
-        uses: appleboy/scp-action@v0.1.7
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          username: ${{ secrets.VPS_USER }}
-          password: ${{ secrets.VPS_PASSWORD }}
-          source: "docker-compose.prod.yml,minio.tar"
-          target: "/dts/media/"
-
-      - name: Deploy VPS
-        uses: appleboy/ssh-action@v1.2.2
+      - name: Deploy to VPS over SSH
         env:
+          SSHPASS: ${{ secrets.VPS_PASSWORD }}
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
           JWT_ACCESS_SECRET: ${{ secrets.JWT_ACCESS_SECRET }}
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          username: ${{ secrets.VPS_USER }}
-          password: ${{ secrets.VPS_PASSWORD }}
-          envs: JWT_ACCESS_SECRET
-          script: |
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GHCR_ACTOR: ${{ github.actor }}
+        run: |
+          set -e
+          sudo apt-get update -qq && sudo apt-get install -y -qq sshpass
+          sshpass -e ssh -o StrictHostKeyChecking=no "${VPS_USER}@${VPS_HOST}" "mkdir -p /dts/media"
+          sshpass -e scp -o StrictHostKeyChecking=no docker-compose.prod.yml minio.tar "${VPS_USER}@${VPS_HOST}:/dts/media/"
+          {
+            printf 'export JWT_ACCESS_SECRET=%q GHCR_TOKEN=%q GHCR_ACTOR=%q\n' "$JWT_ACCESS_SECRET" "$GHCR_TOKEN" "$GHCR_ACTOR"
+            cat << 'ENDSSH'
             set -e
             docker network create dts-network || true
             cd /dts/media
             mv -f docker-compose.prod.yml docker-compose.yml
-            
+
             # Load MinIO image directly from tarball! No compilation, no rate limits!
             docker load -i minio.tar
             rm -f minio.tar
-            
+
             # Ensure .env exists and update JWT_ACCESS_SECRET without overwriting DB/MinIO vars
             touch .env
             chmod 600 .env
@@ -155,17 +143,19 @@ jobs:
               chmod 600 .env
               echo "Synchronized JWT_ACCESS_SECRET in /dts/media/.env"
             fi
-            
+
             # Login to GHCR to pull our private images
-            echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
+            printf '%s\n' "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_ACTOR" --password-stdin
             docker compose pull media-service
-            
+
             # Pull other third-party images
             docker logout ghcr.io || true
             docker compose pull zookeeper kafka || true
-            
+
             # Start all services and force recreate media-service to apply new env
             docker compose up -d --force-recreate media-service
             echo "=== MEDIA-SERVICE LOGS ==="
             docker logs media-service --tail 50 || true
             docker image prune -a -f
+          ENDSSH
+          } | sshpass -e ssh -o StrictHostKeyChecking=no "${VPS_USER}@${VPS_HOST}" 'bash -s'
