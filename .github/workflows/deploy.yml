@@ -34,9 +34,18 @@ jobs:
       - name: Cache Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      - name: Setup Docker permissions for Testcontainers
+        run: |
+          sudo chmod 666 /var/run/docker.sock
+          echo "api.version=1.44" > ~/.docker-java.properties
+          docker version
+
       - name: Build & Test
         env:
           JWT_ACCESS_SECRET: ci-test-placeholder-secret-at-least-32-bytes-long-for-spring-context
+          DOCKER_HOST: unix:///var/run/docker.sock
+          DOCKER_API_VERSION: "1.44"
+          TESTCONTAINERS_RYUK_DISABLED: "true"
         run: |
           export GRADLE_OPTS="-Dorg.gradle.daemon=false -Dorg.gradle.jvmargs=-Xmx512m"
           chmod +x gradlew

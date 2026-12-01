@@ -19,6 +19,7 @@ repositories {
 
 ext {
 	set('springCloudVersion', "2023.0.3")
+	set('testcontainers.version', "1.20.6")
 }
 
 dependencyManagement {
