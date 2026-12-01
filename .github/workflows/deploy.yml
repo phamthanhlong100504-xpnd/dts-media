@@ -145,17 +145,23 @@ jobs:
             fi
 
             # Login to GHCR to pull our private images
-            printf '%s\n' "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_ACTOR" --password-stdin
-            docker compose pull media-service
+            : > /tmp/media-ci-deploy.log
+            echo "stage=docker-login" >> /tmp/media-ci-deploy.log
+            printf '%s\n' "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_ACTOR" --password-stdin >> /tmp/media-ci-deploy.log 2>&1
+            echo "stage=compose-pull-media" >> /tmp/media-ci-deploy.log
+            docker compose pull media-service >> /tmp/media-ci-deploy.log 2>&1
 
             # Pull other third-party images
-            docker logout ghcr.io || true
-            docker compose pull zookeeper kafka || true
+            echo "stage=docker-logout" >> /tmp/media-ci-deploy.log
+            docker logout ghcr.io >> /tmp/media-ci-deploy.log 2>&1 || true
+            echo "stage=compose-pull-infra" >> /tmp/media-ci-deploy.log
+            docker compose pull zookeeper kafka >> /tmp/media-ci-deploy.log 2>&1 || true
 
             # Start all services and force recreate media-service to apply new env
-            docker compose up -d --force-recreate media-service
+            echo "stage=compose-up" >> /tmp/media-ci-deploy.log
+            docker compose up -d --force-recreate media-service >> /tmp/media-ci-deploy.log 2>&1
             echo "=== MEDIA-SERVICE LOGS ==="
             docker logs media-service --tail 50 || true
-            docker image prune -a -f
+            docker image prune -a -f >> /tmp/media-ci-deploy.log 2>&1 || true
           ENDSSH
           } | sshpass -e ssh -o StrictHostKeyChecking=no "${VPS_USER}@${VPS_HOST}" 'bash -s'
