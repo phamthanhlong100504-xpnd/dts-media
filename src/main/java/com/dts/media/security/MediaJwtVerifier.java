@@ -4,6 +4,7 @@ import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.io.Decoders;
 import io.jsonwebtoken.security.Keys;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -13,6 +14,7 @@ import javax.crypto.spec.SecretKeySpec;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.*;
+import java.util.stream.Collectors;
 
 @Component
 public class MediaJwtVerifier {
@@ -20,10 +22,25 @@ public class MediaJwtVerifier {
     private final SecretKey playbackKey;
     private final SecretKey questionImageKey;
     private final String issuer;
+    private final Set<String> allowedQuestionBankVersions;
 
+    public MediaJwtVerifier(String secret, String issuer) {
+        this(secret, issuer, List.of("dts-2026-600-v1"));
+    }
+
+    @Autowired
     public MediaJwtVerifier(@Value("${jwt.access-token.secret:${JWT_ACCESS_SECRET:}}") String secret,
-                            @Value("${jwt.issuer:dts-identity-service}") String issuer) {
+                            @Value("${jwt.issuer:dts-identity-service}") String issuer,
+                            @Value("${media.question-image.allowed-bank-versions:dts-2026-600-v1}") List<String> allowedQuestionBankVersions) {
         if (secret == null || secret.isBlank()) throw new IllegalStateException("Configure JWT_ACCESS_SECRET from Identity before starting Media");
+        Set<String> normalizedVersions = allowedQuestionBankVersions == null ? Set.of() : allowedQuestionBankVersions.stream()
+                .filter(Objects::nonNull)
+                .map(String::trim)
+                .filter(v -> !v.isEmpty())
+                .collect(Collectors.toUnmodifiableSet());
+        if (normalizedVersions.isEmpty()) {
+            throw new IllegalStateException("Configure media.question-image.allowed-bank-versions before starting Media");
+        }
         try {
             byte[] bytes;
             try { bytes = Decoders.BASE64.decode(secret); }
@@ -39,6 +56,7 @@ public class MediaJwtVerifier {
             this.playbackKey = Keys.hmacShaKeyFor(mac.doFinal("dts-media:simulation-playback:v1".getBytes(StandardCharsets.UTF_8)));
             this.questionImageKey = Keys.hmacShaKeyFor(mac.doFinal("dts-media:published-question-image:v1".getBytes(StandardCharsets.UTF_8)));
             this.issuer = Objects.requireNonNull(issuer);
+            this.allowedQuestionBankVersions = normalizedVersions;
         } catch (Exception e) { throw new IllegalStateException("Invalid Media JWT configuration"); }
     }
     public MediaActor verify(String token) {
@@ -62,7 +80,7 @@ public class MediaJwtVerifier {
                     || !claims.getAudience().contains("dts-media")
                     || !actorId.equals(canonicalUuid(claims.getSubject()))
                     || !mediaId.equals(canonicalUuid(claims.get("mediaId", String.class)))
-                    || !"dts-2026-600-v1".equals(claims.get("bankVersion", String.class)))
+                    || !allowedQuestionBankVersions.contains(claims.get("bankVersion", String.class)))
                 throw new IllegalArgumentException("Invalid published-question image ticket");
         } catch (Exception ex) {
             // Do not reveal which proof field failed or echo signed tokens to logs.

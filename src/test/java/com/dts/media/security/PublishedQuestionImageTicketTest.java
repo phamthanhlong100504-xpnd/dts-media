@@ -6,6 +6,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.Date;
+import java.util.List;
 import java.util.UUID;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
@@ -49,5 +50,13 @@ class PublishedQuestionImageTicketTest {
                 ticket(user, media, "PUBLISHED_QUESTION_IMAGE", "dts-2026-600-v1", now.minusSeconds(1), now.plusSeconds(100)), user, media));
         assertThrows(RuntimeException.class, () -> verifier.verifyPublishedQuestionImageTicket(
                 ticket(user, media, "PUBLISHED_QUESTION_IMAGE", "dts-2026-600-v1", now.minusSeconds(90), now.minusSeconds(30)), user, media));
+    }
+
+    @Test void configuredBankVersionsAreAcceptedWithoutCodeChanges() throws Exception {
+        MediaJwtVerifier customVerifier = new MediaJwtVerifier(secret, "identity-test", List.of("dts-2026-600-v1", "dts-2026-600-v2"));
+        Instant now = Instant.now();
+        String proofV2 = ticket(user, media, "PUBLISHED_QUESTION_IMAGE", "dts-2026-600-v2", now.minusSeconds(2), now.plusSeconds(30));
+        assertDoesNotThrow(() -> customVerifier.verifyPublishedQuestionImageTicket(proofV2, user, media));
+        assertThrows(IllegalStateException.class, () -> new MediaJwtVerifier(secret, "identity-test", List.of(" ")));
     }
 }

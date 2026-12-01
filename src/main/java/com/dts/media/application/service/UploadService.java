@@ -332,6 +332,14 @@ public class UploadService {
     public void onUploadVerificationEvent(UploadVerificationEvent event) {
         log.info("Transaction committed. Sending Kafka message for sessionId: {}", event.getSessionId());
         UploadVerificationMessage message = new UploadVerificationMessage(event.getSessionId(), event.getMediaId());
-        kafkaTemplate.send(topicUploadVerification, event.getSessionId().toString(), message);
+        var future = kafkaTemplate.send(topicUploadVerification, event.getSessionId().toString(), message);
+        if (future != null) {
+            future.whenComplete((result, ex) -> {
+                if (ex != null) {
+                    log.error("Failed to send Kafka verification message for sessionId: {}, mediaId: {}",
+                            event.getSessionId(), event.getMediaId(), ex);
+                }
+            });
+        }
     }
 }

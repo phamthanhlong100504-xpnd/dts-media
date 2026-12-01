@@ -23,12 +23,16 @@ public class UploadVerificationConsumer {
             containerFactory = "kafkaListenerContainerFactory"
     )
     public void consume(UploadVerificationMessage message) {
+        if (message == null || message.getSessionId() == null || message.getMediaId() == null) {
+            throw new IllegalArgumentException("Invalid upload verification message payload");
+        }
         log.info("Received verification message for sessionId: {}, mediaId: {}", message.getSessionId(), message.getMediaId());
         try {
             uploadService.verifyUpload(message.getSessionId(), message.getMediaId());
             log.info("Finished verification for sessionId: {}", message.getSessionId());
         } catch (Exception e) {
             log.error("Failed to verify upload for sessionId: {}", message.getSessionId(), e);
+            throw e;
         }
     }
 }

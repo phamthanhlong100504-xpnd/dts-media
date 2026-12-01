@@ -35,10 +35,12 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
 
       - name: Build & Test
+        env:
+          JWT_ACCESS_SECRET: ci-test-placeholder-secret-at-least-32-bytes-long-for-spring-context
         run: |
           export GRADLE_OPTS="-Dorg.gradle.daemon=false -Dorg.gradle.jvmargs=-Xmx512m"
           chmod +x gradlew
-          ./gradlew clean bootJar -x test
+          ./gradlew clean test bootJar
 
       - name: Publish Test Results
         uses: EnricoMi/publish-unit-test-result-action@v2
@@ -127,21 +129,22 @@ jobs:
             docker load -i minio.tar
             rm -f minio.tar
             
-            # Inject JWT secret: from GitHub Secret or directly from dts-identity-service on VPS 1
-            if [ -n "$JWT_ACCESS_SECRET" ]; then
-              echo "JWT_ACCESS_SECRET=$JWT_ACCESS_SECRET" > .env
-            else
-              IDENTITY_SECRET=$(docker exec dts-identity-service printenv JWT_ACCESS_SECRET 2>/dev/null || true)
-              if [ -n "$IDENTITY_SECRET" ]; then
-                echo "JWT_ACCESS_SECRET=$IDENTITY_SECRET" > .env
-                echo "Successfully copied JWT_ACCESS_SECRET from dts-identity-service container"
-              elif [ -f /dts/identity/.env ]; then
-                JWT_SECRET=$(grep "^JWT_ACCESS_SECRET=" /dts/identity/.env | head -n 1 | cut -d '=' -f2-)
-                if [ -n "$JWT_SECRET" ]; then
-                  echo "JWT_ACCESS_SECRET=$JWT_SECRET" > .env
-                  echo "Successfully copied JWT_ACCESS_SECRET from /dts/identity/.env"
-                fi
-              fi
+            # Ensure .env exists and update JWT_ACCESS_SECRET without overwriting DB/MinIO vars
+            touch .env
+            chmod 600 .env
+            SECRET_TO_SET="$JWT_ACCESS_SECRET"
+            if [ -z "$SECRET_TO_SET" ]; then
+              SECRET_TO_SET=$(docker exec dts-identity-service printenv JWT_ACCESS_SECRET 2>/dev/null || true)
+            fi
+            if [ -z "$SECRET_TO_SET" ] && [ -f /dts/identity-service/.env ]; then
+              SECRET_TO_SET=$(grep "^JWT_ACCESS_SECRET=" /dts/identity-service/.env | head -n 1 | cut -d '=' -f2-)
+            fi
+            if [ -n "$SECRET_TO_SET" ]; then
+              grep -v "^JWT_ACCESS_SECRET=" .env > .env.tmp || true
+              printf 'JWT_ACCESS_SECRET=%s\n' "$SECRET_TO_SET" >> .env.tmp
+              mv .env.tmp .env
+              chmod 600 .env
+              echo "Synchronized JWT_ACCESS_SECRET in /dts/media/.env"
             fi
             
             # Login to GHCR to pull our private images

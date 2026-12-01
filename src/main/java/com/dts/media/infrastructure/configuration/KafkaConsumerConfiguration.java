@@ -3,16 +3,19 @@ package com.dts.media.infrastructure.configuration;
 import com.dts.media.application.dto.UploadVerificationMessage;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.common.serialization.StringDeserializer;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.kafka.annotation.EnableKafka;
 import org.springframework.kafka.config.ConcurrentKafkaListenerContainerFactory;
 import org.springframework.kafka.core.ConsumerFactory;
 import org.springframework.kafka.core.DefaultKafkaConsumerFactory;
+import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.kafka.listener.DeadLetterPublishingRecoverer;
+import org.springframework.kafka.listener.DefaultErrorHandler;
 import org.springframework.kafka.support.serializer.JsonDeserializer;
-
-import org.springframework.kafka.annotation.EnableKafka;
-import org.springframework.kafka.config.ConcurrentKafkaListenerContainerFactory;
+import org.springframework.util.backoff.FixedBackOff;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -42,10 +45,18 @@ public class KafkaConsumerConfiguration {
 
     @Bean
     public ConcurrentKafkaListenerContainerFactory<String, UploadVerificationMessage> kafkaListenerContainerFactory(
-            ConsumerFactory<String, UploadVerificationMessage> consumerFactory) {
+            ConsumerFactory<String, UploadVerificationMessage> consumerFactory,
+            ObjectProvider<KafkaTemplate<String, UploadVerificationMessage>> kafkaTemplateProvider) {
         ConcurrentKafkaListenerContainerFactory<String, UploadVerificationMessage> factory =
                 new ConcurrentKafkaListenerContainerFactory<>();
         factory.setConsumerFactory(consumerFactory);
+
+        KafkaTemplate<String, UploadVerificationMessage> template = kafkaTemplateProvider.getIfAvailable();
+        DefaultErrorHandler errorHandler = template != null
+                ? new DefaultErrorHandler(new DeadLetterPublishingRecoverer(template), new FixedBackOff(5000L, 3L))
+                : new DefaultErrorHandler(new FixedBackOff(5000L, 3L));
+        errorHandler.addNotRetryableExceptions(IllegalArgumentException.class);
+        factory.setCommonErrorHandler(errorHandler);
         return factory;
     }
 }

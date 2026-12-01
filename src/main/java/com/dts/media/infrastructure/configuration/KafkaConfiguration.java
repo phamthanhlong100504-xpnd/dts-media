@@ -30,6 +30,11 @@ public class KafkaConfiguration {
     }
 
     @Bean
+    public NewTopic uploadVerificationDltTopic() {
+        return new NewTopic(topicUploadVerification + ".DLT", 3, (short) 1);
+    }
+
+    @Bean
     public ProducerFactory<String, UploadVerificationMessage> producerFactory() {
         Map<String, Object> config = new HashMap<>();
         config.put(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, bootstrapServers);
