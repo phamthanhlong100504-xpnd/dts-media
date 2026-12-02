@@ -106,7 +106,7 @@ jobs:
           SSHPASS: ${{ secrets.VPS_PASSWORD }}
           VPS_HOST: ${{ secrets.VPS_HOST }}
           VPS_USER: ${{ secrets.VPS_USER }}
-          JWT_ACCESS_SECRET: ${{ secrets.JWT_ACCESS_SECRET }}
+          CI_JWT_ACCESS_SECRET: ${{ secrets.JWT_ACCESS_SECRET }}
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GHCR_ACTOR: ${{ github.actor }}
         run: |
@@ -115,9 +115,10 @@ jobs:
           sshpass -e ssh -o StrictHostKeyChecking=no "${VPS_USER}@${VPS_HOST}" "mkdir -p /dts/media"
           sshpass -e scp -o StrictHostKeyChecking=no docker-compose.prod.yml minio.tar "${VPS_USER}@${VPS_HOST}:/dts/media/"
           {
-            printf 'export JWT_ACCESS_SECRET=%q GHCR_TOKEN=%q GHCR_ACTOR=%q\n' "$JWT_ACCESS_SECRET" "$GHCR_TOKEN" "$GHCR_ACTOR"
+            printf 'export CI_JWT_ACCESS_SECRET=%q GHCR_TOKEN=%q GHCR_ACTOR=%q\n' "$CI_JWT_ACCESS_SECRET" "$GHCR_TOKEN" "$GHCR_ACTOR"
             cat << 'ENDSSH'
             set -e
+            unset JWT_ACCESS_SECRET
             docker network create dts-network || true
             cd /dts/media
             mv -f docker-compose.prod.yml docker-compose.yml
@@ -129,7 +130,7 @@ jobs:
             # Ensure .env exists and update JWT_ACCESS_SECRET without overwriting DB/MinIO vars
             touch .env
             chmod 600 .env
-            SECRET_TO_SET="$JWT_ACCESS_SECRET"
+            SECRET_TO_SET="$CI_JWT_ACCESS_SECRET"
             if [ -z "$SECRET_TO_SET" ]; then
               SECRET_TO_SET=$(docker exec dts-identity-service printenv JWT_ACCESS_SECRET 2>/dev/null || true)
             fi
@@ -145,23 +146,17 @@ jobs:
             fi
 
             # Login to GHCR to pull our private images
-            : > /tmp/media-ci-deploy.log
-            echo "stage=docker-login" >> /tmp/media-ci-deploy.log
-            printf '%s\n' "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_ACTOR" --password-stdin >> /tmp/media-ci-deploy.log 2>&1
-            echo "stage=compose-pull-media" >> /tmp/media-ci-deploy.log
-            docker compose pull media-service >> /tmp/media-ci-deploy.log 2>&1
+            printf '%s\n' "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_ACTOR" --password-stdin
+            docker compose pull media-service
 
             # Pull other third-party images
-            echo "stage=docker-logout" >> /tmp/media-ci-deploy.log
-            docker logout ghcr.io >> /tmp/media-ci-deploy.log 2>&1 || true
-            echo "stage=compose-pull-infra" >> /tmp/media-ci-deploy.log
-            docker compose pull zookeeper kafka >> /tmp/media-ci-deploy.log 2>&1 || true
+            docker logout ghcr.io || true
+            docker compose pull zookeeper kafka || true
 
             # Start all services and force recreate media-service to apply new env
-            echo "stage=compose-up" >> /tmp/media-ci-deploy.log
-            docker compose up -d --force-recreate media-service >> /tmp/media-ci-deploy.log 2>&1
+            docker compose up -d --force-recreate media-service
             echo "=== MEDIA-SERVICE LOGS ==="
             docker logs media-service --tail 50 || true
-            docker image prune -a -f >> /tmp/media-ci-deploy.log 2>&1 || true
+            docker image prune -a -f
           ENDSSH
           } | sshpass -e ssh -o StrictHostKeyChecking=no "${VPS_USER}@${VPS_HOST}" 'bash -s'
