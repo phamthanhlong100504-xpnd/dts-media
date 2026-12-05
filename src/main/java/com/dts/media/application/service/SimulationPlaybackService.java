@@ -32,7 +32,7 @@ public class SimulationPlaybackService {
             Claims c = jwt.playbackClaims(ticket);
             Instant now = Instant.now();
             if (c.getIssuedAt() == null || c.getExpiration() == null || c.getAudience() == null || !c.getAudience().equals(Set.of("dts-media"))
-                    || c.getIssuedAt().toInstant().isAfter(now) || !c.getExpiration().toInstant().isAfter(now)
+                    || c.getIssuedAt().toInstant().isAfter(now.plusSeconds(120)) || !c.getExpiration().toInstant().isAfter(now.minusSeconds(120))
                     || c.getExpiration().getTime() - c.getIssuedAt().getTime() > 120000
                     || !actor.userId().equals(MediaJwtVerifier.canonicalUuid(c.getSubject()))) throw new IllegalArgumentException();
             mediaId = MediaJwtVerifier.canonicalUuid(c.get("mediaId", String.class));

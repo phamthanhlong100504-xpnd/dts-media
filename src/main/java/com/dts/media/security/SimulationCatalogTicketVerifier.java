@@ -42,7 +42,7 @@ public class SimulationCatalogTicketVerifier {
     public Scope verify(String ticket, UUID userId) {
         try {
             if (ticket == null || ticket.isBlank() || ticket.length() > 8192) throw new IllegalArgumentException();
-            var signed = Jwts.parser().verifyWith(key).requireIssuer("dts-practice")
+            var signed = Jwts.parser().verifyWith(key).clockSkewSeconds(120).requireIssuer("dts-practice")
                     .require("purpose", "SIMULATION_CATALOG_THUMBNAIL").build().parseSignedClaims(ticket);
             Claims c = signed.getPayload();
             Instant now = Instant.now();
@@ -50,7 +50,7 @@ public class SimulationCatalogTicketVerifier {
                     || !"dts-simulation-catalog+jwt".equals(signed.getHeader().getType())
                     || c.getIssuedAt() == null || c.getExpiration() == null
                     || !Set.of("dts-media").equals(c.getAudience())
-                    || c.getIssuedAt().toInstant().isAfter(now) || !c.getExpiration().toInstant().isAfter(now)
+                    || c.getIssuedAt().toInstant().isAfter(now.plusSeconds(120)) || !c.getExpiration().toInstant().isAfter(now.minusSeconds(120))
                     || !c.getExpiration().after(c.getIssuedAt())
                     || c.getExpiration().getTime() - c.getIssuedAt().getTime() > 60000
                     || !userId.equals(MediaJwtVerifier.canonicalUuid(c.getSubject()))

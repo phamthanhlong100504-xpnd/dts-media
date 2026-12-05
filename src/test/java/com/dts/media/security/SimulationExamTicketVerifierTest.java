@@ -36,7 +36,7 @@ class SimulationExamTicketVerifierTest {
         switch(kind) {
             case "issuer"->c.put("iss","other-service");case "audience"->c.put("aud",List.of("other-service"));
             case "multi-audience"->c.put("aud",List.of("dts-media","other-service"));case "other-user"->c.put("sub",UUID.randomUUID().toString());
-            case "future"->{c.put("iat",new Date(System.currentTimeMillis()+10000));c.put("exp",new Date(System.currentTimeMillis()+20000));}
+            case "future"->{c.put("iat",new Date(System.currentTimeMillis()+130000));c.put("exp",new Date(System.currentTimeMillis()+140000));}
             case "expired"->{c.put("iat",new Date(1000));c.put("exp",new Date(2000));}case "long-life"->c.put("exp",new Date(System.currentTimeMillis()+120000));
             case "jti"->c.put("jti","not-a-uuid");case "version"->c.put("bankVersion","../current");case "manifest"->c.put("manifestSha256","not-sha256");
             case "target"->c.put("targetType","SIMULATION_THUMBNAIL");case "purpose"->c.put("purpose","SIMULATION_LEARNING");

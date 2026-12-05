@@ -60,8 +60,8 @@ public class MediaJwtVerifier {
         } catch (Exception e) { throw new IllegalStateException("Invalid Media JWT configuration"); }
     }
     public MediaActor verify(String token) {
-        Claims claims = Jwts.parser().verifyWith(accessKey).requireIssuer(issuer).build().parseSignedClaims(token).getPayload();
-        if (claims.getExpiration() == null || claims.getIssuedAt() == null || claims.getIssuedAt().after(new Date())
+        Claims claims = Jwts.parser().verifyWith(accessKey).clockSkewSeconds(60).requireIssuer(issuer).build().parseSignedClaims(token).getPayload();
+        if (claims.getExpiration() == null || claims.getIssuedAt() == null || claims.getIssuedAt().toInstant().isAfter(java.time.Instant.now().plusSeconds(60))
                 || (claims.get("type") != null && !"access".equals(claims.get("type"))))
             throw new IllegalArgumentException("Invalid access token claims");
         UUID user = canonicalUuid(claims.getSubject());
@@ -90,7 +90,7 @@ public class MediaJwtVerifier {
     }
 
     public Claims playbackClaims(String ticket) {
-        return Jwts.parser().verifyWith(playbackKey).requireIssuer("dts-practice")
+        return Jwts.parser().verifyWith(playbackKey).clockSkewSeconds(120).requireIssuer("dts-practice")
                 .require("purpose", "SIMULATION_LEARNING").build().parseSignedClaims(ticket).getPayload();
     }
     public static UUID canonicalUuid(String value) {

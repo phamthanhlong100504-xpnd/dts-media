@@ -56,14 +56,14 @@ public class SimulationExamTicketVerifier {
     }
     private Claims parse(String ticket,UUID user,String kind,Set<String> extras) {
         if(ticket==null||ticket.isBlank()||ticket.length()>MAX_TICKET||user==null)throw new IllegalArgumentException();
-        var signed=Jwts.parser().verifyWith(keys.get(kind)).requireIssuer("dts-practice")
+        var signed=Jwts.parser().verifyWith(keys.get(kind)).clockSkewSeconds(120).requireIssuer("dts-practice")
                 .require("purpose","SIMULATION_EXAM_"+kind.toUpperCase(Locale.ROOT)).build().parseSignedClaims(ticket);
         Claims c=signed.getPayload();Instant now=Instant.now();Set<String> fields=new HashSet<>(BASE);fields.addAll(extras);
         if(!fields.equals(c.keySet())||!"HS256".equals(signed.getHeader().getAlgorithm())
                 ||!("dts-simulation-exam-"+kind+"+jwt").equals(signed.getHeader().getType())
                 ||signed.getHeader().containsKey("zip")||!Set.of("dts-media").equals(c.getAudience())
-                ||c.getIssuedAt()==null||c.getExpiration()==null||c.getIssuedAt().toInstant().isAfter(now)
-                ||!c.getExpiration().toInstant().isAfter(now)||!c.getExpiration().after(c.getIssuedAt())
+                ||c.getIssuedAt()==null||c.getExpiration()==null||c.getIssuedAt().toInstant().isAfter(now.plusSeconds(120))
+                ||!c.getExpiration().toInstant().isAfter(now.minusSeconds(120))||!c.getExpiration().after(c.getIssuedAt())
                 ||c.getExpiration().getTime()-c.getIssuedAt().getTime()>60000
                 ||!user.equals(MediaJwtVerifier.canonicalUuid(c.getSubject()))
                 ||!"SIMULATION_VIDEO".equals(c.get("targetType",String.class)))throw new IllegalArgumentException();

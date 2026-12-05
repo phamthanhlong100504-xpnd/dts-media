@@ -34,7 +34,7 @@ class SimulationCatalogTicketVerifierTest {
             case "audience" -> c.put("aud",List.of("other-service"));
             case "multi-audience" -> c.put("aud",List.of("dts-media","other-service"));
             case "other-user" -> c.put("sub",UUID.randomUUID().toString());
-            case "future" -> { c.put("iat",new Date(System.currentTimeMillis()+10000));c.put("exp",new Date(System.currentTimeMillis()+20000)); }
+            case "future" -> { c.put("iat",new Date(System.currentTimeMillis()+130000));c.put("exp",new Date(System.currentTimeMillis()+140000)); }
             case "expired" -> { c.put("iat",new Date(1000));c.put("exp",new Date(2000)); }
             case "long-life" -> c.put("exp",new Date(System.currentTimeMillis()+120000));
             case "zero-life" -> { var date=new Date(System.currentTimeMillis()+10000);c.put("iat",date);c.put("exp",date); }
