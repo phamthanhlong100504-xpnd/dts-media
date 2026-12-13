@@ -58,10 +58,22 @@ class MediaMigrationPostgresTest {
         assertEquals(1L,db.jdbc().queryForObject("SELECT count(*) FROM flyway_schema_history WHERE version='7' AND success",Long.class));
         assertEquals(1L,db.jdbc().queryForObject("SELECT count(*) FROM storages WHERE name='private-minio' AND bucket='media-private' AND is_default=false",Long.class));
     }
-    @Test void emptyDatabaseRunsAllSevenMigrationsAndKeepsSimulationPoliciesPrivate() throws Exception {
-        Database db=database("7");
-        assertEquals(7L,db.jdbc().queryForObject("SELECT count(*) FROM flyway_schema_history WHERE success",Long.class));
+    @Test void emptyDatabaseRunsAllEightMigrationsAndKeepsSimulationPoliciesPrivate() throws Exception {
+        Database db=database("8");
+        assertEquals(8L,db.jdbc().queryForObject("SELECT count(*) FROM flyway_schema_history WHERE success",Long.class));
         assertEquals(List.of("PRIVATE","PRIVATE"),db.jdbc().queryForList("SELECT visibility FROM upload_policies WHERE target_type IN ('SIMULATION_VIDEO','SIMULATION_THUMBNAIL') ORDER BY target_type",String.class));
+    }
+    @Test void upgradeV8RepairsLegacyThumbnailPolicyWithoutChangingExistingMedia() throws Exception {
+        Database db = database("7");
+        UUID existingMedia = media(db, "PUBLIC");
+        db.jdbc().update("UPDATE upload_policies SET visibility='PUBLIC' WHERE target_type='SIMULATION_THUMBNAIL'");
+
+        db.flyway("8").migrate();
+
+        assertEquals("PRIVATE", db.jdbc().queryForObject(
+                "SELECT visibility FROM upload_policies WHERE target_type='SIMULATION_THUMBNAIL'", String.class));
+        assertEquals("PUBLIC", db.jdbc().queryForObject(
+                "SELECT visibility FROM medias WHERE id=?", String.class, existingMedia));
     }
     @Test void repeatedFlywayDoesNotModifyBusinessRowsOrHistory() throws Exception {
         Database db=database("7");media(db,"PRIVATE");var before=snapshot(db);db.upgrade();assertEquals(before,snapshot(db));
